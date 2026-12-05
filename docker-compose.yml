@@ -1,0 +1,10 @@
+services:
+  jeopardy:
+    build: .
+    container_name: jeopardy
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8095:8095"
+    volumes:
+      - ./data:/app/data # cached J! Archive games

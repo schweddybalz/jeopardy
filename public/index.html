@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#060ce9">
+<title>Jeopardy Buzzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Libre+Baskerville:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#060ce9;--deep:#03078a;--navy:#01032b;--gold:#ffcc4d;--gold2:#d69f4c;--good:#3ddc84;--bad:#ff5a5a;--muted:#aeb4ff;
+  --cond:'Oswald','Arial Narrow',sans-serif;--serif:'Libre Baskerville',Georgia,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:linear-gradient(var(--blue),var(--deep));color:#fff;font-family:var(--cond);
+  -webkit-user-select:none;user-select:none;overscroll-behavior:none}
+body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 0;font-size:20px;border-bottom:1px solid rgba(255,255,255,.15)}
+header .sc{font-weight:700;color:var(--gold)} header .sc.neg{color:var(--bad)}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px 0;text-align:center}
+h1{font-size:44px;margin:0;letter-spacing:.03em;text-shadow:3px 3px 0 #000}
+.msg{font-size:22px;color:var(--muted)} .msg b{color:#fff}
+input,button,textarea{font:inherit}
+input[type=text],input[type=number],textarea{width:100%;font-size:22px;padding:14px;border-radius:12px;border:2px solid #4a52ff;background:var(--navy);color:#fff;-webkit-user-select:text;user-select:text}
+.btn{width:100%;font-size:22px;font-weight:700;padding:14px;border-radius:12px;border:0;background:var(--gold);color:#1b1300;letter-spacing:.04em}
+.btn.ghost{background:transparent;border:2px solid #5a62ff;color:#fff}
+.btn:disabled{opacity:.4}
+.err{color:#ff9d9d;min-height:1.2em}
+.clue{font-family:var(--serif);text-transform:uppercase;font-size:15px;line-height:1.45;opacity:.9;max-height:30vh;overflow:auto}
+.cat{color:var(--gold);font-size:18px;letter-spacing:.05em;text-transform:uppercase}
+#buzz{width:min(72vw,320px);aspect-ratio:1;border-radius:50%;border:8px solid #000;font-family:var(--cond);font-size:40px;font-weight:700;color:#fff;
+  background:radial-gradient(circle at 35% 30%,#888,#444);box-shadow:0 10px 0 #111,0 14px 30px rgba(0,0,0,.5);touch-action:manipulation;transition:transform .05s}
+#buzz.live{background:radial-gradient(circle at 35% 30%,#ff6b6b,#c00000);animation:pulse 1s infinite}
+#buzz.out{background:radial-gradient(circle at 35% 30%,#333,#111);color:#777}
+#buzz.early{background:radial-gradient(circle at 35% 30%,#ffb04d,#a05a00)}
+#buzz:active{transform:translateY(6px);box-shadow:0 4px 0 #111}
+@keyframes pulse{50%{box-shadow:0 10px 0 #111,0 0 40px 10px rgba(255,60,60,.6)}}
+#ansform{width:100%;display:flex;flex-direction:column;gap:10px}
+#ansform.stash{position:fixed;left:0;top:-200px;opacity:0;pointer-events:none}
+.timer{width:100%;height:8px;background:rgba(0,0,0,.4);border-radius:99px;overflow:hidden}
+.timer i{display:block;height:100%;background:var(--gold);width:100%}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;width:100%;background:#000;padding:3px;border-radius:6px}
+.grid div{background:var(--blue);min-height:44px;display:flex;align-items:center;justify-content:center;padding:2px;text-align:center}
+.grid .h{font-size:9px;line-height:1.1;text-transform:uppercase;min-height:56px;overflow:hidden;word-break:break-word}
+.grid button{all:unset;width:100%;height:100%;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--gold2);font-weight:700;font-size:17px;text-shadow:1px 1px 0 #000;cursor:pointer}
+.grid button:active{background:#fff;color:var(--blue)}
+.grid button.used{visibility:hidden}
+.result{font-size:30px;font-weight:700}
+.ok{color:var(--good)} .no{color:var(--bad)}
+.answer{font-family:var(--serif);text-transform:uppercase;font-size:20px;color:var(--gold)}
+.quick{display:flex;gap:8px;width:100%} .quick .btn{font-size:16px;padding:10px}
+.flag{background:var(--gold);color:#1b1300;padding:2px 10px;border-radius:99px;font-size:14px;font-weight:700}
+.list{width:100%;display:flex;flex-direction:column;gap:6px}
+.list div{display:flex;justify-content:space-between;background:rgba(0,0,40,.5);padding:8px 14px;border-radius:10px;font-size:20px}
+.list div.me{border:2px solid var(--gold)}
+footer{text-align:center;padding:8px 0}
+footer button{background:none;border:0;color:#7179ff;font-size:13px}
+</style>
+</head>
+<body>
+<header><span id="hname">Jeopardy!</span><span id="hflag"></span><span id="hscore" class="sc"></span></header>
+<main id="main"></main>
+<footer><button id="leave" hidden>Leave game</button></footer>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = (n) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString();
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+
+let S = null, me = store.get('jpid'), myName = store.get('jname') || '', offset = 0, lastKey = '', joined = false;
+const socket = io();
+
+function join(name) {
+  socket.emit('join', { name, pid: me }, (r) => {
+    if (r.error) { const e = $('#err'); if (e) e.textContent = r.error; return; }
+    me = r.pid; myName = r.name; joined = true;
+    store.set('jpid', me); store.set('jname', myName);
+    try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch {}
+    lastKey = ''; render();
+  });
+}
+socket.on('connect', () => { if (me && myName) join(myName); });
+socket.on('state', (s) => { offset = s.serverNow - Date.now(); S = s; if (joined && !s.players.some((p) => p.id === me)) { joined = false; lastKey = ''; } render(); });
+socket.on('kicked', () => { store.set('jpid', null); me = null; joined = false; lastKey = ''; render(); });
+$('#leave').onclick = () => { if (confirm('Leave the game?')) { socket.emit('leave'); store.set('jpid', null); me = null; joined = false; lastKey = ''; render(); } };
+
+const nameOf = (id) => (S.players.find((p) => p.id === id) || {}).name || '—';
+const mine = () => S.players.find((p) => p.id === me);
+const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+const timerBar = (deadline, total) => (deadline ? `<div class="timer"><i data-deadline="${deadline}" data-total="${total}"></i></div>` : '');
+
+function render() {
+  if (!S) return;
+  const p = mine();
+  $('#hname').textContent = p ? p.name : 'Jeopardy!';
+  $('#hscore').textContent = p ? money(p.score) : '';
+  $('#hscore').classList.toggle('neg', !!p && p.score < 0);
+  $('#hflag').innerHTML = p && S.control === me && ['board', 'reveal', 'round_intro'].includes(S.phase) ? '<span class="flag">YOUR PICK</span>' : '';
+  $('#leave').hidden = !joined;
+  const key = joined ? viewKey() : 'join';
+  if (key !== lastKey) { lastKey = key; $('#main').innerHTML = joined ? view() : joinView(); bind(); }
+  update();
+}
+
+function joinView() {
+  return `<h1>JEOPARDY!</h1><div class="msg">Enter your name to play</div>
+    <input type="text" id="name" maxlength="16" autocomplete="off" autocapitalize="words" value="${esc(myName)}" placeholder="Your name">
+    <button class="btn" id="joinbtn">JOIN</button><div class="err" id="err"></div>`;
+}
+
+function viewKey() {
+  const c = S.clue, f = S.final, ph = S.phase;
+  if (ph === 'clue') return 'clue' + c.seq; // stays stable so the answer box keeps focus
+  if (ph === 'final_wager') return 'fw' + f.seq + f.wagered.includes(me);
+  if (ph === 'final_clue') return 'fc' + f.seq + f.answered.includes(me);
+  return JSON.stringify([ph, S.control === me, S.board && S.board.map((x) => x.clues.map((y) => y.avail)), c && [c.seq, c.attempts, c.ddPlayer],
+    f && [f.revealIdx, f.answer], S.game && S.game.id, S.players.length]);
+}
+
+function picker() {
+  let h = S.board.map((c) => `<div class="h">${esc(c.name)}</div>`).join('');
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) {
+    const cl = S.board[c].clues[r];
+    h += `<div><button class="${cl.avail ? '' : 'used'}" data-c="${c}" data-r="${r}">${cl.value}</button></div>`;
+  }
+  return `<div class="cat">Pick a clue</div><div class="grid">${h}</div>`;
+}
+
+function view() {
+  const ph = S.phase, c = S.clue, f = S.final, p = mine();
+  if (ph === 'lobby') return `<h1>YOU'RE IN!</h1><div class="msg">Watch the TV — the game starts soon.</div>
+    <div class="msg" style="font-size:16px">${S.players.map((x) => esc(x.name)).join(' · ')}</div>`;
+  if (ph === 'round_intro') return `<h1>${esc(S.roundName)}</h1><div class="msg"><b>${esc(nameOf(S.control))}</b> has control</div>`;
+  if (ph === 'board') return S.control === me ? picker() : `<div class="msg"><b>${esc(nameOf(S.control))}</b> is picking a clue…</div>`;
+  if (ph === 'dd_wager') {
+    if (c.ddPlayer !== me) return `<h1 style="color:#ffde00">DAILY DOUBLE!</h1><div class="msg"><b>${esc(nameOf(c.ddPlayer))}</b> is wagering</div>`;
+    const max = Math.max(p.score, S.roundMax);
+    return `<h1 style="color:#ffde00">DAILY DOUBLE!</h1><div class="cat">${esc(c.category)}</div>
+      <div class="msg">Wager $5 – ${money(max)}</div>
+      <input type="number" id="wager" inputmode="numeric" min="5" max="${max}" placeholder="Your wager">
+      <div class="quick"><button class="btn ghost" data-q="${Math.min(1000, max)}">$${Math.min(1000, max).toLocaleString()}</button><button class="btn ghost" data-q="${max}">True Daily Double</button></div>
+      <button class="btn" id="wsend">WAGER</button><div class="err" id="err"></div>`;
+  }
+  if (ph === 'clue') return `<div class="cat" id="ccat"></div><div class="clue" id="ctext"></div>
+      <button id="buzz">WAIT</button>
+      <form id="ansform" class="stash" autocomplete="off"><div class="msg" id="anslbl">Your answer</div>
+        <input type="text" id="ans" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="What is…">
+        <div id="anstimer"></div><button class="btn" type="submit">SUBMIT</button></form>
+      <div class="msg" id="cstatus"></div>`;
+  if (ph === 'reveal') {
+    const mineAtt = c.attempts.find((a) => a.pid === me);
+    const res = mineAtt ? `<div class="result ${mineAtt.correct ? 'ok' : 'no'}">${mineAtt.correct ? '✓ +' : '✗ −'}${money(mineAtt.v)}</div>` : '';
+    return `${res}<div class="msg">Correct response</div><div class="answer">${esc(c.answer)}</div>
+      ${S.control === me && !roundDone() ? `<div style="height:8px"></div>${picker()}` : ''}`;
+  }
+  if (ph === 'final_wager') {
+    if (!f.eligible.includes(me)) return `<h1>FINAL JEOPARDY!</h1><div class="msg">You need money to play Final Jeopardy — sit back and watch!</div>`;
+    if (f.wagered.includes(me)) return `<h1>FINAL JEOPARDY!</h1><div class="cat">${esc(f.category)}</div><div class="msg">Wager locked in. Waiting for others…</div>`;
+    return `<h1>FINAL JEOPARDY!</h1><div class="cat">${esc(f.category)}</div><div class="msg">Wager $0 – ${money(p.score)}</div>
+      <input type="number" id="wager" inputmode="numeric" min="0" max="${p.score}" placeholder="Your wager">
+      <div class="quick"><button class="btn ghost" data-q="0">$0</button><button class="btn ghost" data-q="${p.score}">All in</button></div>
+      <button class="btn" id="fwsend">LOCK WAGER</button><div class="err" id="err"></div>`;
+  }
+  if (ph === 'final_clue') {
+    if (!f.eligible.includes(me)) return `<div class="cat">${esc(f.category)}</div><div class="clue">${esc(f.text)}</div><div class="msg">Watching this one out</div>`;
+    if (f.answered.includes(me)) return `<div class="cat">${esc(f.category)}</div><div class="clue">${esc(f.text)}</div><div class="result ok">🔒 Locked in</div>`;
+    return `<div class="cat">${esc(f.category)}</div><div class="clue">${esc(f.text)}</div>
+      <form id="fform" style="width:100%;display:flex;flex-direction:column;gap:10px" autocomplete="off">
+      <input type="text" id="fans" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="What is…">
+      <div id="ftimer"></div><button class="btn" type="submit">LOCK IN</button></form>
+      <div class="msg" style="font-size:15px">Whatever is typed when time runs out counts.</div>`;
+  }
+  if (ph === 'final_reveal' || ph === 'gameover') {
+    const r = f && f.results[me];
+    const sorted = [...S.players].sort((a, b) => b.score - a.score);
+    return `<h1>${ph === 'gameover' ? 'GAME OVER' : 'FINAL JEOPARDY!'}</h1>
+      ${r ? `<div class="result ${r.correct ? 'ok' : 'no'}">${r.correct ? '✓ +' : '✗ −'}${money(r.wager)}</div>` : ''}
+      ${f && f.answer ? `<div class="answer">${esc(f.answer)}</div>` : ''}
+      <div class="list">${sorted.map((x) => `<div class="${x.id === me ? 'me' : ''}"><span>${esc(x.name)}</span><span>${money(x.score)}</span></div>`).join('')}</div>`;
+  }
+  return '';
+}
+
+function roundDone() { return S.board.every((c) => c.clues.every((x) => !x.avail)); }
+
+function bind() {
+  const jb = $('#joinbtn');
+  if (jb) {
+    const go = () => { const n = $('#name').value.trim(); if (!n) return ($('#err').textContent = 'Enter a name'); join(n); };
+    jb.onclick = go; $('#name').onkeydown = (e) => e.key === 'Enter' && go();
+  }
+  document.querySelectorAll('.grid button[data-c]').forEach((b) => (b.onclick = () => { if (!b.classList.contains('used')) socket.emit('pick', { c: +b.dataset.c, row: +b.dataset.r }); }));
+  document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => ($('#wager').value = b.dataset.q)));
+  const ws = $('#wsend');
+  if (ws) ws.onclick = () => socket.emit('wager', { amount: +$('#wager').value }, (r) => r.error && ($('#err').textContent = r.error));
+  const fws = $('#fwsend');
+  if (fws) fws.onclick = () => socket.emit('finalWager', { amount: +$('#wager').value }, (r) => r.error && ($('#err').textContent = r.error));
+
+  const bz = $('#buzz');
+  if (bz) {
+    const input = $('#ans');
+    bz.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (bz.classList.contains('out')) return;
+      // Focus inside the tap so iOS opens the keyboard right away if we win the buzz.
+      if (S.clue.sub === 'open') input.focus();
+      socket.emit('buzz', (r) => {
+        if (r === 'ok') buzz(80);
+        else {
+          input.blur();
+          if (r === 'early') { bz.classList.add('early'); bz.textContent = 'TOO EARLY'; setTimeout(() => { bz.classList.remove('early'); update(); }, 300); }
+        }
+      });
+    });
+    input.addEventListener('input', () => socket.emit('draft', { text: input.value }));
+    $('#ansform').onsubmit = (e) => { e.preventDefault(); socket.emit('answer', { text: input.value }); input.blur(); };
+  }
+  const ff = $('#fform');
+  if (ff) {
+    const fi = $('#fans');
+    fi.addEventListener('input', () => socket.emit('finalAnswer', { text: fi.value }));
+    ff.onsubmit = (e) => { e.preventDefault(); if (fi.value.trim() || confirm('Lock in a blank answer?')) socket.emit('finalAnswer', { text: fi.value, final: true }); };
+  }
+}
+
+// small in-place updates for the clue screen
+function update() {
+  const ft = $('#ftimer');
+  if (ft && S.final) ft.innerHTML = S.final.sub === 'answering' ? (ft.dataset.d == S.final.deadline ? ft.innerHTML : timerBar(S.final.deadline, S.settings.finalSeconds)) : '';
+  if (ft && S.final) ft.dataset.d = S.final.deadline;
+  if (S.phase !== 'clue' || !$('#buzz')) return;
+  const c = S.clue, bz = $('#buzz'), form = $('#ansform');
+  $('#ccat').textContent = `${c.category} · ${money(c.dd ? c.wager || 0 : c.value)}`;
+  $('#ctext').textContent = c.text || '';
+  const answeringMe = c.sub === 'answering' && c.answering === me;
+  const out = c.buzzedOut.includes(me) || (c.dd && c.ddPlayer !== me);
+  if (!bz.classList.contains('early')) {
+    bz.className = out ? 'out' : c.sub === 'open' ? 'live' : '';
+    bz.textContent = out ? (c.dd ? 'DAILY DOUBLE' : 'LOCKED OUT') : c.sub === 'open' ? 'BUZZ!' : c.sub === 'answering' ? '…' : 'WAIT';
+  }
+  bz.hidden = answeringMe || (c.dd && c.ddPlayer === me);
+  form.classList.toggle('stash', !answeringMe);
+  const at = $('#anstimer');
+  if (answeringMe && at.dataset.d != c.deadline) {
+    at.dataset.d = c.deadline;
+    at.innerHTML = timerBar(c.deadline, c.dd ? S.settings.ddSeconds : S.settings.answerSeconds);
+    $('#ans').value = '';
+    $('#anslbl').textContent = c.dd ? `Daily Double for ${money(c.wager)}` : 'You buzzed in! Your answer:';
+  }
+  if (!answeringMe) at.innerHTML = '';
+  let st = '';
+  if (c.sub === 'reading') st = c.dd ? (c.ddPlayer === me ? 'Get ready to answer…' : `${esc(nameOf(c.ddPlayer))} wagered ${money(c.wager)}`) : 'Wait until the clue is read…';
+  if (c.sub === 'answering' && !answeringMe) st = `<b>${esc(nameOf(c.answering))}</b> is answering`;
+  const wrong = c.attempts.filter((a) => !a.correct).map((a) => `${esc(nameOf(a.pid))}: “${esc(a.text || '—')}” ✗`).join('<br>');
+  $('#cstatus').innerHTML = [st, wrong].filter(Boolean).join('<br>');
+}
+
+(function tick() {
+  const t = Date.now() + offset;
+  document.querySelectorAll('[data-deadline]').forEach((el) => {
+    const left = Math.max(0, +el.dataset.deadline - t);
+    el.style.width = Math.min(100, (left / (+el.dataset.total * 1000)) * 100) + '%';
+    el.style.background = left < 3000 ? 'var(--bad)' : '';
+  });
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
