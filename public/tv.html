@@ -125,20 +125,21 @@ label.tog{font-size:1.4vw;display:flex;gap:.6vw;align-items:center}
 <div id="hostbar" hidden></div>
 <div id="overlay"><div class="logo">JEOPARDY!</div><div class="mid">Tap to start</div><div class="small">Turns on sound and the clue reader</div></div>
 <div id="modal" hidden></div>
-<script src="/socket.io/socket.io.js"></script>
+<script src="socket.io/socket.io.js"></script>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (n) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString();
 
 // host key: /tv?key=XXXX (remembered on this device)
+const BASE = location.pathname.replace(/[^/]*$/, ''); // '/' or '/jeopardy/' behind PraulBox
 const qs = new URLSearchParams(location.search);
-if (qs.has('key')) { try { localStorage.setItem('jkey', qs.get('key')); } catch {} history.replaceState(null, '', '/tv'); }
+if (qs.has('key')) { try { localStorage.setItem('jkey', qs.get('key')); } catch {} history.replaceState(null, '', BASE + 'tv'); }
 let KEY = ''; try { KEY = localStorage.getItem('jkey') || ''; } catch {}
 
 let S = null, isHost = false, offset = 0, config = { publicUrl: '' }, lastKey = '', spokenSeq = -1;
-const socket = io({ auth: { role: 'tv', key: KEY } });
-fetch('/config').then((r) => r.json()).then((c) => { config = c; render(); });
+const socket = io({ path: BASE + 'socket.io', auth: { role: 'tv', key: KEY } });
+fetch(BASE + 'config').then((r) => r.json()).then((c) => { config = c; render(); });
 
 socket.on('hello', (h) => { isHost = h.isHost; document.body.classList.toggle('host', isHost); lastKey = ''; render(); });
 socket.on('state', (s) => { offset = s.serverNow - Date.now(); S = s; render(); });
@@ -268,7 +269,7 @@ function view() {
 }
 
 function lobby() {
-  const joinUrl = (config.publicUrl || location.origin).replace(/\/$/, '') + '/';
+  const joinUrl = config.publicUrl ? config.publicUrl.replace(/\/$/, '') + '/' : location.origin + BASE;
   const players = S.players.length
     ? S.players.map((p) => `<span class="chip ${p.connected ? '' : 'off'}">${esc(p.name)}</span>`).join('')
     : '<span class="small">Nobody yet</span>';
@@ -300,7 +301,7 @@ function lobby() {
   }
   return `<div class="screen"><div class="lobby">
     <div class="join"><div class="logo">JEOPARDY!</div>
-      <img src="/qr.svg?text=${encodeURIComponent(joinUrl)}" alt="QR code to join">
+      <img src="${BASE}qr.svg?text=${encodeURIComponent(joinUrl)}" alt="QR code to join">
       <div class="url">${esc(joinUrl)}</div><div class="chips">${players}</div></div>
     ${right}</div></div>`;
 }

@@ -61,7 +61,7 @@ footer button{background:none;border:0;color:#7179ff;font-size:13px}
 <header><span id="hname">Jeopardy!</span><span id="hflag"></span><span id="hscore" class="sc"></span></header>
 <main id="main"></main>
 <footer><button id="leave" hidden>Leave game</button></footer>
-<script src="/socket.io/socket.io.js"></script>
+<script src="socket.io/socket.io.js"></script>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -69,7 +69,8 @@ const money = (n) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString();
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 
 let S = null, me = store.get('jpid'), myName = store.get('jname') || '', offset = 0, lastKey = '', joined = false;
-const socket = io();
+const BASE = location.pathname.replace(/[^/]*$/, ''); // '/' or '/jeopardy/' behind PraulBox
+const socket = io({ path: BASE + 'socket.io' });
 
 function join(name) {
   socket.emit('join', { name, pid: me }, (r) => {
